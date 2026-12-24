@@ -44,12 +44,13 @@ export async function uploadVideo(
 export async function startTranscription(
   projectId: string,
   language: string,
-  modelSize: string
+  modelSize: string,
+  groqApiKey?: string
 ): Promise<JobState> {
   const res = await fetch(apiUrl(`/api/projects/${projectId}/transcribe`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ language, modelSize }),
+    body: JSON.stringify({ language, modelSize, groqApiKey }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to start transcription');

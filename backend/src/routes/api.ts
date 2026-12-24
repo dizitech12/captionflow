@@ -144,6 +144,7 @@ apiRouter.post('/projects/:id/transcribe', (req: Request, res: Response) => {
 
   const language = typeof req.body?.language === 'string' ? req.body.language : 'auto';
   const modelSize = typeof req.body?.modelSize === 'string' ? req.body.modelSize : 'small';
+  const groqApiKey = typeof req.body?.groqApiKey === 'string' ? req.body.groqApiKey : undefined;
 
   const job = jobManager.createJob(project.id, 'transcription', 'Extracting audio from video...');
   res.json({ job });
@@ -160,6 +161,7 @@ apiRouter.post('/projects/:id/transcribe', (req: Request, res: Response) => {
         audioPath,
         modelSize,
         language,
+        groqApiKey,
         groupingMode: project.style.groupingMode,
         maxWordsPerLine: project.style.maxWordsPerLine,
         onProgress: (progress, stage) => {

@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Upload, Film, Sparkles, Languages, Cpu, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 interface VideoUploaderProps {
-  onGenerate: (file: File, language: string, modelSize: string) => Promise<void>;
+  onGenerate: (file: File, language: string, modelSize: string, groqApiKey?: string) => Promise<void>;
   isProcessing: boolean;
   progress: number;
   stage: string;
@@ -21,6 +21,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
   const [dragActive, setDragActive] = useState(false);
   const [language, setLanguage] = useState('auto');
   const [modelSize, setModelSize] = useState('small');
+  const [groqApiKey, setGroqApiKey] = useState(() => localStorage.getItem('groq_api_key') || '');
 
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -168,6 +169,35 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
             </div>
           </div>
 
+          {/* Optional Turbo Cloud Key (Groq Large-v3) */}
+          <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-3.5">
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-xs font-medium text-zinc-400">
+                Fast & Ultra-Accurate Cloud Engine (Optional Groq API Key — Whisper Large-v3-Turbo)
+              </label>
+              <a
+                href="https://console.groq.com/keys"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-indigo-400 hover:underline"
+              >
+                Get free key
+              </a>
+            </div>
+            <input
+              type="password"
+              value={groqApiKey}
+              disabled={isProcessing}
+              onChange={(e) => {
+                const v = e.target.value;
+                setGroqApiKey(v);
+                localStorage.setItem('groq_api_key', v);
+              }}
+              placeholder="gsk_... (leave empty to use local CPU Whisper)"
+              className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+
           {/* Error Banner */}
           {error && (
             <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm">
@@ -196,7 +226,7 @@ export const VideoUploader: React.FC<VideoUploaderProps> = ({
           <button
             type="button"
             disabled={!selectedFile || isProcessing}
-            onClick={() => selectedFile && onGenerate(selectedFile, language, modelSize)}
+            onClick={() => selectedFile && onGenerate(selectedFile, language, modelSize, groqApiKey)}
             className="w-full py-3.5 px-6 rounded-xl font-semibold text-sm text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />

@@ -27,7 +27,7 @@ export function App() {
 
   const syncTimeoutRef = useRef<number | null>(null);
 
-  const handleGenerate = async (file: File, language: string, modelSize: string) => {
+  const handleGenerate = async (file: File, language: string, modelSize: string, groqApiKey?: string) => {
     setUploadError(null);
     setIsTranscribing(true);
     setUploadProgress(5);
@@ -39,7 +39,7 @@ export function App() {
       });
 
       setUploadStage('Starting AI speech recognition...');
-      const job = await startTranscription(uploadedProject.id, language, modelSize);
+      const job = await startTranscription(uploadedProject.id, language, modelSize, groqApiKey);
 
       const finalJob = await pollJob(job.id, (j) => {
         setUploadProgress(Math.max(25, j.progress));

@@ -23,25 +23,42 @@ def main() -> None:
         sys.exit(1)
 
     try:
+        cpu_threads = min(8, os.cpu_count() or 4)
         emit({"type": "progress", "progress": 12, "stage": f"Loading Whisper ({model_size}) AI model..."})
-        model = WhisperModel(model_size, device="cpu", compute_type="int8")
+        model = WhisperModel(
+            model_size,
+            device="cpu",
+            compute_type="int8",
+            cpu_threads=cpu_threads,
+            num_workers=2,
+        )
+
+        initial_prompt = None
+        if language_arg == "hi":
+            initial_prompt = "नमस्ते, यह हिंदी और हिंग्लिश वीडियो है। सही शब्दों और विराम चिह्नों का उपयोग करें।"
+        elif language_arg == "en":
+            initial_prompt = "Clear, accurately punctuated English speech transcription."
 
         emit({"type": "progress", "progress": 25, "stage": "Detecting speech & generating word timestamps..."})
         segments_iter, info = model.transcribe(
             audio_path,
             language=language_arg,
-            beam_size=5,
+            beam_size=3,
+            best_of=3,
+            patience=1.0,
+            initial_prompt=initial_prompt,
             word_timestamps=True,
             vad_filter=True,
             vad_parameters={
-                "min_silence_duration_ms": 400,
-                "speech_pad_ms": 200,
+                "threshold": 0.35,
+                "min_silence_duration_ms": 200,
+                "speech_pad_ms": 300,
             },
             condition_on_previous_text=False,
-            no_speech_threshold=0.6,
-            log_prob_threshold=-1.0,
+            no_speech_threshold=0.75,
+            log_prob_threshold=-1.2,
             compression_ratio_threshold=2.4,
-            hallucination_silence_threshold=1.5,
+            hallucination_silence_threshold=2.0,
         )
 
         total_duration = max(0.1, float(info.duration or 0.1))

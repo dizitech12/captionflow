@@ -68,6 +68,7 @@ export function extractAudio(videoPath: string, audioOutPath: string): Promise<v
       '-y',
       '-i', videoPath,
       '-vn',
+      '-af', 'highpass=f=80,dynaudnorm=f=150:g=15',
       '-acodec', 'pcm_s16le',
       '-ar', '16000',
       '-ac', '1',
