@@ -48,14 +48,19 @@ function normalizeWordsViaPython(words: WordTimestamp[]): Promise<WordTimestamp[
 }
 
 async function runGroqTranscription(opts: TranscribeOptions, apiKey: string): Promise<TranscriptionResult> {
-  opts.onProgress(20, 'Transcribing with Groq Whisper Large-v3-Turbo...');
+  opts.onProgress(20, 'Transcribing with Groq Whisper Large-v3...');
 
   const audioBuf = fs.readFileSync(opts.audioPath);
   const form = new FormData();
   form.append('file', new Blob([audioBuf], { type: 'audio/wav' }), 'audio.wav');
-  form.append('model', 'whisper-large-v3-turbo');
+  form.append('model', 'whisper-large-v3');
   form.append('response_format', 'verbose_json');
   form.append('timestamp_granularities[]', 'word');
+  form.append('timestamp_granularities[]', 'segment');
+  form.append('temperature', '0');
+  if (opts.language === 'hi' || opts.language === 'auto') {
+    form.append('prompt', 'यह हिंदी और English (Hinglish) वीडियो है। हर शब्द स्पष्ट और सही लिखें।');
+  }
   if (opts.language && opts.language !== 'auto') {
     form.append('language', opts.language);
   }
@@ -76,7 +81,7 @@ async function runGroqTranscription(opts: TranscribeOptions, apiKey: string): Pr
   const data: any = await res.json();
   opts.onProgress(85, 'Normalizing numbers & formatting captions...');
 
-  const rawWords: WordTimestamp[] = (data.words || [])
+  let rawWords: WordTimestamp[] = (data.words || [])
     .map((w: any, idx: number) => ({
       id: `w_${idx + 1}`,
       word: String(w.word || '').trim(),
@@ -85,6 +90,34 @@ async function runGroqTranscription(opts: TranscribeOptions, apiKey: string): Pr
       confidence: 0.95,
     }))
     .filter((w: WordTimestamp) => w.word.length > 0);
+
+  // Fallback: if Groq returned a segment without word-level entries, recover its words
+  if (Array.isArray(data.segments)) {
+    for (const seg of data.segments) {
+      const segStart = Math.max(0, Number(seg.start) || 0);
+      const segEnd = Math.max(segStart + 0.1, Number(seg.end) || segStart + 0.1);
+      const segText = String(seg.text || '').trim();
+      if (!segText) continue;
+
+      const hasWordsInSeg = rawWords.some(
+        (w) => w.start >= segStart - 0.15 && w.end <= segEnd + 0.15
+      );
+      if (!hasWordsInSeg) {
+        const tokens = segText.split(/\s+/).filter(Boolean);
+        const step = (segEnd - segStart) / Math.max(1, tokens.length);
+        tokens.forEach((tok, i) => {
+          rawWords.push({
+            id: `w_seg_${rawWords.length + 1}`,
+            word: tok,
+            start: Number((segStart + i * step).toFixed(3)),
+            end: Number((segStart + (i + 1) * step).toFixed(3)),
+            confidence: 0.85,
+          });
+        });
+      }
+    }
+    rawWords.sort((a, b) => a.start - b.start);
+  }
 
   const normalizedWords = await normalizeWordsViaPython(rawWords);
   const groups = formatCaptionGroups(normalizedWords, opts.groupingMode, opts.maxWordsPerLine);
