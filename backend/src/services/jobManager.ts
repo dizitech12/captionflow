@@ -5,6 +5,7 @@ import { JobState, ProjectData } from '../../../shared/types';
 import { TEMP_DIR } from '../utils/paths';
 
 const PROJECTS_FILE = path.join(TEMP_DIR, 'projects.json');
+const JOBS_FILE = path.join(TEMP_DIR, 'jobs.json');
 
 class JobManager {
   private jobs = new Map<string, JobState>();
@@ -13,6 +14,7 @@ class JobManager {
 
   constructor() {
     this.loadProjects();
+    this.loadJobs();
   }
 
   private loadProjects(): void {
@@ -33,6 +35,37 @@ class JobManager {
     try {
       const list = Array.from(this.projects.values());
       fs.writeFileSync(PROJECTS_FILE, JSON.stringify(list, null, 2), 'utf8');
+    } catch {
+      // Best effort
+    }
+  }
+
+  private loadJobs(): void {
+    try {
+      if (fs.existsSync(JOBS_FILE)) {
+        const raw = fs.readFileSync(JOBS_FILE, 'utf8');
+        const list: JobState[] = JSON.parse(raw);
+        for (const j of list) {
+          if (j.status === 'queued' || j.status === 'processing') {
+            j.status = 'failed';
+            j.error = 'Server restarted during processing. Please try again.';
+            j.stage = 'Interrupted';
+          }
+          this.jobs.set(j.id, j);
+        }
+      }
+    } catch {
+      // Start fresh
+    }
+  }
+
+  private persistJobs(): void {
+    try {
+      // Keep only the most recent 100 jobs without huge transcription payloads
+      const list = Array.from(this.jobs.values())
+        .slice(-100)
+        .map((j) => ({ ...j, transcription: undefined }));
+      fs.writeFileSync(JOBS_FILE, JSON.stringify(list, null, 2), 'utf8');
     } catch {
       // Best effort
     }
@@ -69,6 +102,7 @@ class JobManager {
     };
     this.jobs.set(id, job);
     this.activeProjectJobs.set(`${projectId}:${type}`, id);
+    this.persistJobs();
     return job;
   }
 
@@ -81,6 +115,7 @@ class JobManager {
       if (this.activeProjectJobs.get(key) === id) {
         this.activeProjectJobs.delete(key);
       }
+      this.persistJobs();
     }
     return job;
   }

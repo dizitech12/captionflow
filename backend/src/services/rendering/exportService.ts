@@ -46,29 +46,41 @@ export async function renderCaptionedVideo(opts: ExportOptions): Promise<void> {
   const duration = Math.max(0.1, metadata.duration);
   const totalFrames = Math.ceil(duration * fps);
 
-  onProgress(5, 'Initializing frame-based caption renderer...');
+  // Cap overlay canvas max edge to 1280px for 4x faster rendering & low memory on 2K/4K videos
+  const maxEdge = Math.max(width, height);
+  const downscale = maxEdge > 1280 ? 1280 / maxEdge : 1;
+  const overlayW = Math.max(2, Math.round((width * downscale) / 2) * 2);
+  const overlayH = Math.max(2, Math.round((height * downscale) / 2) * 2);
+  const needsScale = overlayW !== width || overlayH !== height;
 
-  const canvas = createCanvas(width, height);
+  onProgress(5, 'Initializing fast caption renderer...');
+
+  const canvas = createCanvas(overlayW, overlayH);
   const ctx = canvas.getContext('2d');
-  const emptyFrame = Buffer.alloc(width * height * 4);
+  const emptyFrame = Buffer.alloc(overlayW * overlayH * 4);
+
+  const filterComplex = needsScale
+    ? `[1:v]scale=${width}:${height}:flags=bilinear[cap];[0:v][cap]overlay=0:0:shortest=1[outv]`
+    : `[0:v][1:v]overlay=0:0:shortest=1[outv]`;
 
   const ffmpegArgs = [
     '-y',
     '-i', videoPath,
     '-f', 'rawvideo',
     '-pixel_format', 'rgba',
-    '-video_size', `${width}x${height}`,
+    '-video_size', `${overlayW}x${overlayH}`,
     '-framerate', String(fps),
     '-i', 'pipe:0',
-    '-filter_complex', '[0:v][1:v]overlay=0:0:shortest=1[outv]',
+    '-filter_complex', filterComplex,
     '-map', '[outv]',
     '-map', '0:a?',
     '-c:v', 'libx264',
-    '-preset', 'medium',
-    '-crf', '18',
+    '-preset', 'veryfast',
+    '-crf', '20',
+    '-threads', '2',
     '-pix_fmt', 'yuv420p',
     '-c:a', 'aac',
-    '-b:a', '192k',
+    '-b:a', '128k',
     '-movflags', '+faststart',
     outputPath,
   ];
@@ -104,9 +116,8 @@ export async function renderCaptionedVideo(opts: ExportOptions): Promise<void> {
       if (!activeGroup) {
         frameBuf = emptyFrame;
       } else {
-        renderCaptionFrame(ctx as any, width, height, currentTime, groups, style, true);
-        const imgData = ctx.getImageData(0, 0, width, height);
-        frameBuf = Buffer.from(imgData.data.buffer, imgData.data.byteOffset, imgData.data.byteLength);
+        renderCaptionFrame(ctx as any, overlayW, overlayH, currentTime, groups, style, true);
+        frameBuf = canvas.data();
       }
 
       const canContinue = ffmpeg.stdin.write(frameBuf);
