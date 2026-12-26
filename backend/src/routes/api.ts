@@ -14,6 +14,7 @@ import { ProjectData } from '../../../shared/types';
 export const apiRouter = express.Router();
 
 const ALLOWED_EXTS = new Set(['.mp4', '.mov', '.webm']);
+const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac', '.opus', '.webm', '.mp4']);
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024; // 500 MB
 
 const storage = multer.diskStorage({
@@ -31,6 +32,19 @@ const upload = multer({
     const ext = path.extname(file.originalname).toLowerCase();
     if (!ALLOWED_EXTS.has(ext)) {
       cb(new Error('Unsupported video format. Please upload an MP4, MOV, or WebM file.'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const audioUpload = multer({
+  storage,
+  limits: { fileSize: MAX_UPLOAD_BYTES },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!ALLOWED_AUDIO_EXTS.has(ext)) {
+      cb(new Error('Unsupported audio format. Please upload MP3, WAV, M4A, AAC, OGG, FLAC, or OPUS.'));
       return;
     }
     cb(null, true);
@@ -247,6 +261,58 @@ apiRouter.post('/projects/:id/export', (req: Request, res: Response) => {
         error: err?.message || 'Video rendering failed.',
         stage: 'Export failed',
       });
+    }
+  })();
+});
+
+apiRouter.post('/audio-to-srt', audioUpload.single('audio'), (req: Request, res: Response) => {
+  if (!req.file) {
+    res.status(400).json({ error: 'No audio file provided.' });
+    return;
+  }
+
+  const language = typeof req.body?.language === 'string' ? req.body.language : 'auto';
+  const modelSize = typeof req.body?.modelSize === 'string' ? req.body.modelSize : 'small';
+  const groqApiKey = typeof req.body?.groqApiKey === 'string' ? req.body.groqApiKey : undefined;
+
+  const job = jobManager.createJob(`audio_${uuidv4()}`, 'transcription', 'Preparing audio...');
+  res.json({ job });
+
+  const uploadedPath = req.file.path;
+  const wavPath = path.join(AUDIO_DIR, `${job.id}.wav`);
+
+  (async () => {
+    try {
+      jobManager.updateJob(job.id, { status: 'processing', progress: 10, stage: 'Normalizing audio with FFmpeg...' });
+      await extractAudio(uploadedPath, wavPath);
+
+      const result = await runWhisperTranscription({
+        audioPath: wavPath,
+        modelSize,
+        language,
+        groqApiKey,
+        groupingMode: DEFAULT_CAPTION_STYLE.groupingMode,
+        maxWordsPerLine: DEFAULT_CAPTION_STYLE.maxWordsPerLine,
+        onProgress: (progress, stage) => {
+          jobManager.updateJob(job.id, { progress, stage });
+        },
+      });
+
+      jobManager.updateJob(job.id, {
+        status: 'completed',
+        progress: 100,
+        stage: `Converted ${result.words.length} words to SRT (${result.language.toUpperCase()})`,
+        transcription: result,
+      });
+    } catch (err: any) {
+      jobManager.updateJob(job.id, {
+        status: 'failed',
+        error: err?.message || 'Audio-to-SRT conversion failed.',
+        stage: 'Conversion failed',
+      });
+    } finally {
+      safeUnlink(uploadedPath);
+      safeUnlink(wavPath);
     }
   })();
 });

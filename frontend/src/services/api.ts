@@ -91,6 +91,29 @@ export async function startExport(
   return data.job;
 }
 
+export async function convertAudioToSrt(
+  file: File,
+  language: string,
+  modelSize: string,
+  groqApiKey?: string
+): Promise<JobState> {
+  const formData = new FormData();
+  formData.append('audio', file);
+  formData.append('language', language);
+  formData.append('modelSize', modelSize);
+  if (groqApiKey?.trim()) {
+    formData.append('groqApiKey', groqApiKey.trim());
+  }
+
+  const res = await fetch(apiUrl('/api/audio-to-srt'), {
+    method: 'POST',
+    body: formData,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to start audio-to-SRT conversion');
+  return data.job;
+}
+
 export async function getJobStatus(jobId: string): Promise<JobState> {
   const res = await fetch(apiUrl(`/api/jobs/${jobId}`));
   const data = await res.json();
