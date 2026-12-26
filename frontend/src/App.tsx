@@ -1,7 +1,8 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Sparkles, Download, ArrowLeft, Globe } from 'lucide-react';
+import { Sparkles, Download, ArrowLeft, Globe, FileText } from 'lucide-react';
 import { CaptionStyle, JobState, ProjectData } from '../../shared/types';
 import { formatCaptionGroups } from '../../shared/captionFormatter';
+import { generateSrtContent } from '../../shared/srtExport';
 import { apiUrl, pollJob, startExport, startTranscription, updateProject, uploadVideo } from './services/api';
 import { VideoUploader } from './components/VideoUploader/VideoUploader';
 import { VideoPreview } from './components/VideoPreview/VideoPreview';
@@ -127,6 +128,20 @@ export function App() {
     setCurrentTime(time);
   }, []);
 
+  const handleDownloadSrt = useCallback(() => {
+    if (!project || project.groups.length === 0) return;
+    const srt = generateSrtContent(project.groups);
+    const blob = new Blob([srt], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${project.name || 'captions'}.srt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, [project]);
+
   const handleExport = async () => {
     if (!project) return;
     setExportError(null);
@@ -197,10 +212,20 @@ export function App() {
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <span className="hidden md:inline text-xs text-zinc-500 font-mono">
             {project.metadata.width}×{project.metadata.height} • {Math.round(project.metadata.fps)}fps
           </span>
+          <button
+            type="button"
+            onClick={handleDownloadSrt}
+            disabled={project.groups.length === 0}
+            title="Download transcript as .SRT"
+            className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-100 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <FileText className="w-4 h-4 text-indigo-400" />
+            Download SRT
+          </button>
           <button
             type="button"
             onClick={handleExport}
